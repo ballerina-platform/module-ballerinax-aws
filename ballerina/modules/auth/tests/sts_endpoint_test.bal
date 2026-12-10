@@ -26,12 +26,18 @@ const MOCK_STS_ROOT_ENDPOINT = "http://localhost:9097";
 const MOCK_STS_PATH_ENDPOINT = "http://localhost:9097/wso2/sts/v1";
 const ROOT_KEY_PREFIX = "ASIAROOT";
 const PATH_KEY_PREFIX = "ASIAMOCK";
+const PROXIED_KEY_PREFIX = "ASIAPROXIED";
 
 listener http:Listener mockStsListener = new (MOCK_STS_PORT);
 
 service / on mockStsListener {
     resource function post .(http:Request req) returns http:Response|error {
         return mockStsResponse(req, ROOT_KEY_PREFIX);
+    }
+
+    // A forward proxy receives the absolute URI of its target as the request path (see client_config_test.bal)
+    resource function post [string... path](http:Request req) returns http:Response|error {
+        return mockStsResponse(req, PROXIED_KEY_PREFIX);
     }
 }
 

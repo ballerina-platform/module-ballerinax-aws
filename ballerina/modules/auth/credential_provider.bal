@@ -14,6 +14,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import aws;
+
 # A long-lived AWS credential provider which caches resolved
 # credentials and refreshes expiring ones (STS, SSO, instance-profile)
 # automatically.
@@ -27,10 +29,43 @@ public isolated class CredentialProvider {
     # });
     # ```
     #
+    # The optional `proxy`, `secureSocket`, `timeout`, `retryConfig` and `poolConfig` (the fields of `aws:ClientConfig`)
+    # apply to the HTTP calls the provider itself makes (STS for assume-role and web identity, SSO and SSO-OIDC for
+    # IAM Identity Center). STS/SSO calls that the AWS SDK makes for credentials it discovers from environment
+    # variables or profile files (`DEFAULT_CREDENTIALS`, `ProfileAuthConfig`) do not use them. They are
+    # validated here, so an invalid setting is reported at initialization and not on the first request.
+    # ```ballerina
+    # auth:CredentialProvider credProvider = check new (
+    #   {roleArn: "arn:aws:iam::111111111111:role/app", sourceCredentials: auth:DEFAULT_CREDENTIALS},
+    #   proxy = {host: "proxy.internal", port: 3128},
+    #   secureSocket = {cert: "/etc/ssl/private-ca.pem"},
+    #   timeout = 10
+    # );
+    # ```
+    #
+    # The settings can be built as typed values first and passed as named arguments, or together as one
+    # `aws:ClientConfig` value. Spreading a record (`...cfg`) is not supported.
+    # ```ballerina
+    # aws:ProxyConfig proxy = {host: "proxy.internal", port: 3128};
+    # aws:ClientSecureSocket secureSocket = {cert: "/etc/ssl/private-ca.pem"};
+    # auth:CredentialProvider p1 = check new (authConfig, proxy = proxy, secureSocket = secureSocket, timeout = 10);
+    #
+    # aws:ClientConfig clientConfig = {proxy: proxy, secureSocket: secureSocket, timeout: 10};
+    # auth:CredentialProvider p2 = check new (authConfig, clientConfig);
+    # ```
+    #
+    # A `secureSocket` that turns off certificate validation or host name verification logs a warning (see
+    # `aws:logInsecureClientConfig`).
+    #
     # + config - The credential source configuration
-    # + return - An `auth:CredentialResolutionError` if the configuration is invalid, or `()`
-    public isolated function init(AuthConfig config) returns CredentialResolutionError? {
-        return externInitProvider(self, config);
+    # + clientConfig - The HTTP client configuration (`proxy`, `secureSocket`, `timeout`, `retryConfig`, `poolConfig`)
+    # of the provider's HTTP calls
+    # + return - An `auth:CredentialResolutionError` if the configuration (including the client configuration) is
+    # invalid, or `()`
+    public isolated function init(AuthConfig config, *aws:ClientConfig clientConfig)
+            returns CredentialResolutionError? {
+        aws:logInsecureClientConfig(clientConfig?.secureSocket);
+        return externInitProvider(self, config, clientConfig);
     }
 
     # Returns currently-valid credentials for signing a request. Fresh

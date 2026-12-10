@@ -19,6 +19,8 @@
 package io.ballerina.lib.aws.auth;
 
 import io.ballerina.lib.aws.EndpointConfigUtils;
+import io.ballerina.lib.aws.ClientConfigUtils;
+import io.ballerina.lib.aws.ClientSettings;
 import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.values.BMap;
 import io.ballerina.runtime.api.values.BString;
@@ -55,6 +57,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.IdentityHashMap;
@@ -103,13 +106,61 @@ public final class ProviderFactory {
      * @throws IllegalArgumentException if the configuration is unsupported or cyclic
      */
     public static AwsCredentialsProvider buildProvider(Object bConfig) {
-        return buildProvider(bConfig, Collections.newSetFromMap(new IdentityHashMap<>()));
+        return buildProvider(bConfig, ClientSettings.NONE);
+    }
+
+    /**
+     * Builds the credentials provider, applying the client settings (proxy, TLS, timeout, retry and pool) to the
+     * STS, SSO and SSO-OIDC clients it creates, including those of nested {@code sourceCredentials}. Connectors
+     * pass the settings of their own connection here so that authentication behaves like the service calls.
+     * Credential sources that make no HTTP call ignore the settings.
+     *
+     * @param bConfig  the Ballerina {@code aws.auth:AuthConfig} value
+     * @param settings the client settings, or {@link ClientSettings#NONE}
+     * @return the corresponding {@link AwsCredentialsProvider}
+     * @throws IllegalArgumentException if the configuration is unsupported or cyclic, or the certificate
+     *                                  settings are invalid
+     */
+    public static AwsCredentialsProvider buildProvider(Object bConfig, ClientSettings settings) {
+        ClientSettings effective = settings == null ? ClientSettings.NONE : settings;
+        // Fail here on a bad certificate file, even for a credential source that never builds an HTTP client.
+        ClientConfigUtils.validate(effective);
+        return buildProvider(bConfig, effective, new ArrayList<>());
+    }
+
+    /**
+     * Builds the provider and records in {@code resources} every client and source provider created on the way;
+     * the caller supplies the list so that tests can inspect it.
+     */
+    static AwsCredentialsProvider buildProvider(Object bConfig, ClientSettings settings,
+            List<AutoCloseable> resources) {
+        try {
+            AwsCredentialsProvider provider = buildProvider(bConfig,
+                    Collections.newSetFromMap(new IdentityHashMap<>()), settings, resources);
+            // The SDK providers do not close the clients they were given: close them together with the provider
+            return resources.isEmpty() ? provider : new ClosingCredentialsProvider(provider, resources);
+        } catch (RuntimeException e) {
+            closeAfterFailedBuild(resources, e);
+            throw e;
+        }
+    }
+
+    /**
+     * Closes the clients built before a failure so that they do not leak. A failure while closing is added to the
+     * build error as suppressed and never replaces it.
+     */
+    static void closeAfterFailedBuild(List<AutoCloseable> resources, RuntimeException buildError) {
+        try {
+            new ClosingCredentialsProvider(AnonymousCredentialsProvider.create(), resources).close();
+        } catch (RuntimeException closeError) {
+            buildError.addSuppressed(closeError);
+        }
     }
 
     /**
      * Releases the resources held by a credentials provider built by this
-     * factory (background refresh threads, HTTP connections) when the provider
-     * implements {@link SdkAutoCloseable}.
+     * factory: the provider itself (background refresh threads) and the STS, SSO and SSO-OIDC clients that were
+     * built for it, including those of nested {@code sourceCredentials}. Closing twice is harmless.
      *
      * @param provider the credentials provider to release
      */
@@ -123,7 +174,8 @@ public final class ProviderFactory {
      * Recursive variant; rejects cyclic {@code sourceCredentials} chains.
      */
     @SuppressWarnings("unchecked")
-    private static AwsCredentialsProvider buildProvider(Object bConfig, Set<Object> visited) {
+    private static AwsCredentialsProvider buildProvider(Object bConfig, Set<Object> visited,
+            ClientSettings settings, List<AutoCloseable> resources) {
         if (bConfig instanceof BString) {
             // The DEFAULT_CREDENTIALS constant.
             return DefaultCredentialsProvider.builder().build();
@@ -140,13 +192,13 @@ public final class ProviderFactory {
             return buildProfileProvider(config);
         }
         if (config.containsKey(WEB_IDENTITY_TOKEN_FILE)) {
-            return buildWebIdentityProvider(config);
+            return buildWebIdentityProvider(config, settings, resources);
         }
         if (config.containsKey(ROLE_ARN)) {
-            return buildAssumeRoleProvider(config, visited);
+            return buildAssumeRoleProvider(config, visited, settings, resources);
         }
         if (config.containsKey(SSO_START_URL)) {
-            return buildSsoProvider(config);
+            return buildSsoProvider(config, settings, resources);
         }
         if (config.containsKey(COMMAND)) {
             return buildProcessProvider(config);
@@ -175,9 +227,10 @@ public final class ProviderFactory {
                 .build();
     }
 
-    private static AwsCredentialsProvider buildWebIdentityProvider(BMap<BString, Object> config) {
+    private static AwsCredentialsProvider buildWebIdentityProvider(BMap<BString, Object> config,
+            ClientSettings settings, List<AutoCloseable> resources) {
         // AssumeRoleWithWebIdentity is an unsigned call.
-        StsClient stsClient = buildStsClient(config, AnonymousCredentialsProvider.create());
+        StsClient stsClient = buildStsClient(config, AnonymousCredentialsProvider.create(), settings, resources);
         return StsWebIdentityTokenFileCredentialsProvider.builder()
                 .stsClient(stsClient)
                 .roleArn(config.getStringValue(ROLE_ARN).getValue())
@@ -188,9 +241,13 @@ public final class ProviderFactory {
     }
 
     private static AwsCredentialsProvider buildAssumeRoleProvider(BMap<BString, Object> config,
-            Set<Object> visited) {
-        AwsCredentialsProvider sourceProvider = buildProvider(config.get(SOURCE_CREDENTIALS), visited);
-        StsClient stsClient = buildStsClient(config, sourceProvider);
+            Set<Object> visited, ClientSettings settings, List<AutoCloseable> resources) {
+        AwsCredentialsProvider sourceProvider =
+                buildProvider(config.get(SOURCE_CREDENTIALS), visited, settings, resources);
+        if (sourceProvider instanceof AutoCloseable closeable) {
+            resources.add(closeable);
+        }
+        StsClient stsClient = buildStsClient(config, sourceProvider, settings, resources);
         AssumeRoleRequest.Builder request = AssumeRoleRequest.builder()
                 .roleArn(config.getStringValue(ROLE_ARN).getValue())
                 .roleSessionName(resolveRoleSessionName(config))
@@ -211,10 +268,11 @@ public final class ProviderFactory {
      */
     @SuppressWarnings("unchecked")
     private static StsClient buildStsClient(BMap<BString, Object> config,
-            AwsCredentialsProvider credentialsProvider) {
+            AwsCredentialsProvider credentialsProvider, ClientSettings settings, List<AutoCloseable> resources) {
         StsClientBuilder builder = StsClient.builder()
                 .region(Region.of(config.getStringValue(STS_REGION).getValue()))
                 .credentialsProvider(credentialsProvider);
+        ClientConfigUtils.applyClientConfig(builder, settings);
         applyOptionalEndpoint(builder, config, STS_ENDPOINT);
         // STS uses the Query protocol, whose marshaller drops the custom endpoint's path
         // (aws/aws-sdk-java-v2#3387). Only stsEndpoint.customEndpoint is restored; a path in an
@@ -225,7 +283,9 @@ public final class ProviderFactory {
                     .flatMap(EndpointPathInterceptor::forEndpoint)
                     .ifPresent(interceptor -> addExecutionInterceptor(builder, interceptor));
         }
-        return builder.build();
+        StsClient client = builder.build();
+        resources.add(client);
+        return client;
     }
 
     /**
@@ -252,13 +312,16 @@ public final class ProviderFactory {
                 .build());
     }
 
-    private static AwsCredentialsProvider buildSsoProvider(BMap<BString, Object> config) {
+    private static AwsCredentialsProvider buildSsoProvider(BMap<BString, Object> config,
+            ClientSettings settings, List<AutoCloseable> resources) {
         String ssoRegion = config.getStringValue(SSO_REGION).getValue();
         SsoClientBuilder ssoBuilder = SsoClient.builder()
                 .region(Region.of(ssoRegion));
+        ClientConfigUtils.applyClientConfig(ssoBuilder, settings);
         applyOptionalEndpoint(ssoBuilder, config, SSO_ENDPOINT);
         SsoClient ssoClient = ssoBuilder.build();
-        Supplier<String> accessToken = ssoAccessTokenSupplier(config, ssoRegion);
+        resources.add(ssoClient);
+        Supplier<String> accessToken = ssoAccessTokenSupplier(config, ssoRegion, settings, resources);
         // Chain through the public Builder interface
         SsoCredentialsProvider.Builder builder = SsoCredentialsProvider.builder();
         builder = builder.ssoClient(ssoClient)
@@ -274,13 +337,16 @@ public final class ProviderFactory {
      * With {@code ssoSessionName}: token cached under the session name, auto-refreshed
      * via SSO-OIDC. Without: token cached under the start URL, used as is.
      */
-    private static Supplier<String> ssoAccessTokenSupplier(BMap<BString, Object> config, String ssoRegion) {
+    private static Supplier<String> ssoAccessTokenSupplier(BMap<BString, Object> config, String ssoRegion,
+            ClientSettings settings, List<AutoCloseable> resources) {
         if (config.containsKey(SSO_SESSION_NAME)) {
             SsoOidcClientBuilder oidcBuilder = SsoOidcClient.builder()
                     .region(Region.of(ssoRegion))
                     .credentialsProvider(AnonymousCredentialsProvider.create());
+            ClientConfigUtils.applyClientConfig(oidcBuilder, settings);
             applyOptionalEndpoint(oidcBuilder, config, SSO_OIDC_ENDPOINT);
             SsoOidcClient oidcClient = oidcBuilder.build();
+            resources.add(oidcClient);
             SsoOidcTokenProvider tokenProvider = SsoOidcTokenProvider.builder()
                     .ssoOidcClient(oidcClient)
                     .sessionName(config.getStringValue(SSO_SESSION_NAME).getValue())

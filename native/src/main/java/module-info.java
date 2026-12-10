@@ -18,6 +18,7 @@
 
 module io.ballerina.lib.aws.auth {
     requires transitive io.ballerina.runtime;
+    requires java.logging;
     requires software.amazon.awssdk.auth;
     requires software.amazon.awssdk.awscore;
     requires software.amazon.awssdk.core;
@@ -28,6 +29,11 @@ module io.ballerina.lib.aws.auth {
     requires software.amazon.awssdk.services.sso;
     requires software.amazon.awssdk.services.ssooidc;
     requires software.amazon.awssdk.http;
+    requires software.amazon.awssdk.http.apache;
+    requires software.amazon.awssdk.retries;
+    requires software.amazon.awssdk.retries.api;
+    requires org.apache.httpcomponents.httpclient;
+    requires org.apache.httpcomponents.httpcore;
     requires software.amazon.awssdk.http.auth.aws;
     requires software.amazon.awssdk.http.auth.spi;
     requires software.amazon.awssdk.utils;

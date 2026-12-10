@@ -33,10 +33,26 @@ dependencies {
     implementation group: 'software.amazon.awssdk', name: 'profiles', version: "${awsJavaSdkVersion}"
     implementation group: 'software.amazon.awssdk', name: 'regions', version: "${awsJavaSdkVersion}"
     implementation group: 'software.amazon.awssdk', name: 'http-client-spi', version: "${awsJavaSdkVersion}"
+    implementation group: 'software.amazon.awssdk', name: 'apache-client', version: "${awsJavaSdkVersion}"
+    implementation group: 'software.amazon.awssdk', name: 'retries', version: "${awsJavaSdkVersion}"
+    implementation group: 'software.amazon.awssdk', name: 'retries-spi', version: "${awsJavaSdkVersion}"
+    implementation group: 'org.apache.httpcomponents', name: 'httpclient', version: "${apacheHttpClientVersion}"
+    implementation group: 'org.apache.httpcomponents', name: 'httpcore', version: "${apacheHttpCoreVersion}"
     implementation group: 'software.amazon.awssdk', name: 'http-auth-aws', version: "${awsJavaSdkVersion}"
     implementation group: 'software.amazon.awssdk', name: 'http-auth-spi', version: "${awsJavaSdkVersion}"
     implementation group: 'software.amazon.awssdk', name: 'identity-spi', version: "${awsJavaSdkVersion}"
     implementation group: 'software.amazon.awssdk', name: 'utils', version: "${awsJavaSdkVersion}"
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.3'
+}
+
+test {
+    useJUnitPlatform()
+    testLogging {
+        events 'failed', 'passed', 'skipped'
+        exceptionFormat 'full'
+    }
 }
 
 tasks.withType(JavaCompile) {

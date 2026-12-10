@@ -37,6 +37,7 @@ The conforming implementation of the specification is released. Any deviation fr
     * 4.2 [`SignatureRequest`](#42-signaturerequest)
     * 4.3 [`EndpointConfig`](#43-endpointconfig)
     * 4.4 [`ErrorDetails`](#44-errordetails)
+    * 4.5 [Client Configurations](#45-client-configurations)
 5. [Errors](#5-errors)
     * 5.1 [`Error`](#51-error)
     * 5.2 [`CredentialResolutionError`](#52-credentialresolutionerror)
@@ -106,7 +107,8 @@ The `auth:CredentialProvider` is the central abstraction for credential resoluti
 
 ```ballerina
 public isolated class CredentialProvider {
-    public isolated function init(AuthConfig config) returns CredentialResolutionError?;
+    public isolated function init(AuthConfig config, *aws:ClientConfig clientConfig)
+            returns CredentialResolutionError?;
     public isolated function getCredentials() returns Credentials|CredentialResolutionError;
     public isolated function close() returns Error?;
 }
@@ -115,6 +117,8 @@ public isolated class CredentialProvider {
 A `CredentialProvider` is long-lived — constructed once (typically alongside a connector client) and reused for the lifetime of the program. Each call to `getCredentials()` returns credentials that are valid at the time of the call: if the underlying source produces temporary credentials (STS assume-role, SSO, EC2/ECS instance profile), the provider refreshes them transparently before they expire, and cached, still-valid credentials are served without a new network call.
 
 `close()` releases resources held by the underlying provider (background refresh threads, HTTP connections opened for STS/SSO calls). See [Resource Cleanup](#73-resource-cleanup).
+
+The optional `aws:ClientConfig` fields (`proxy`, `secureSocket`, `timeout`, `retryConfig` and `poolConfig`) configure the HTTP client of the STS, SSO and SSO-OIDC clients that this package builds for `AssumeRoleConfig`, `WebIdentityConfig` and `SsoAuthConfig`, including a nested `sourceCredentials`. They do not reach the STS and SSO calls that the AWS SDK makes on its own for credential sources it discovers from environment variables or profile files (through `DEFAULT_CREDENTIALS` or `ProfileAuthConfig`), nor the EC2/ECS metadata calls. They are validated by `init`, which returns a `CredentialResolutionError` for an invalid value. See [Client Configurations](#45-client-configurations). Omitting all of them behaves exactly as before.
 
 #### 2.2.2 Signer
 
@@ -322,6 +326,103 @@ public type ErrorDetails record {|
     string requestId?;
 |};
 ```
+
+### 4.5 Client Configurations
+
+Four record types and a plain `decimal` describe how to connect to AWS. They are the fields of the `aws:ClientConfig` record:
+
+```ballerina
+public type ClientConfig record {|
+    ProxyConfig proxy?;
+    ClientSecureSocket secureSocket?;
+    decimal timeout?;
+    RetryConfig retryConfig?;
+    PoolConfig poolConfig?;
+|};
+```
+
+Connectors include it in their `ConnectionConfig` (`*aws:ClientConfig;`), next to `endpoint`, and pass the same values to `auth:CredentialProvider` (which takes `*aws:ClientConfig` too, so `proxy = ...` and the other fields can be passed as named arguments, or a `ClientConfig` value as the second argument; spreading a record with `...` is not supported) so that STS/SSO calls behave like the service calls. Native code of connectors reads them with `ClientSettings.from(BMap)` (`io.ballerina.lib.aws.ClientSettings`, a final class whose only other public member is `NONE`) and applies them to AWS SDK clients with `ClientConfigUtils.applyClientConfig` (`io.ballerina.lib.aws.ClientConfigUtils`) and `ProviderFactory.buildProvider`. A setting that is not set keeps the AWS SDK default.
+
+The settings reach the calls to the AWS service and the STS, SSO and SSO-OIDC clients that this package builds itself (for `AssumeRoleConfig`, `WebIdentityConfig` and `SsoAuthConfig`, including a nested `sourceCredentials`). They do not reach the STS and SSO calls that the AWS SDK makes on its own for credential sources it discovers from environment variables or profile files (a web identity token, `role_arn` or SSO settings found by `DEFAULT_CREDENTIALS`, or in a profile used with `ProfileAuthConfig` with `role_arn`, `web_identity_token_file` or `sso_session`); those calls follow `HTTPS_PROXY`/`NO_PROXY`, the JVM proxy system properties and the JVM trust store. The EC2/ECS metadata calls ignore the settings too. An explicit `proxy` must therefore allow the STS and SSO hosts of the credential sources in use.
+
+The settings can be built as typed values first and passed to the provider as named arguments, or together as one `aws:ClientConfig` value:
+
+```ballerina
+aws:ProxyConfig proxy = {host: "proxy.internal", port: 3128};
+aws:ClientSecureSocket secureSocket = {cert: "/etc/ssl/private-ca.pem"};
+auth:CredentialProvider p1 = check new (authConfig, proxy = proxy, secureSocket = secureSocket, timeout = 10);
+
+aws:ClientConfig clientConfig = {proxy: proxy, secureSocket: secureSocket, timeout: 10};
+auth:CredentialProvider p2 = check new (authConfig, clientConfig);
+```
+
+Spreading a record into the arguments (`...cfg`) is not supported.
+
+#### Warnings for disabled TLS checks
+
+```ballerina
+public isolated function logInsecureClientConfig(ClientSecureSocket? secureSocket,
+        string clientName = "auth:CredentialProvider");
+```
+
+Logs a warning with `ballerina/log` when `secureSocket.enable` is `false` (certificate validation off) or, otherwise, when `secureSocket.verifyHostName` is `false` (host name verification off). `auth:CredentialProvider` calls it in `init`. A connector that builds its AWS SDK clients natively, without `auth:CredentialProvider`, calls it once in its own `init` with its name (`aws:logInsecureClientConfig(config?.secureSocket, "aws.s3");`), so each client logs the warning once. The name is logged as the `client` key (`client="aws.s3"`), so the warnings of different clients in one program can be told apart. As a `ballerina/log` message it follows the program's log configuration: a `ballerina.log` level of `ERROR`, for example, hides it.
+
+#### `ProxyConfig`
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `host` | `string` | — | Host name or IP address of the forward proxy |
+| `port` | `int` | — | Port of the proxy (1-65535) |
+| `userName` | `string?` | — | User name for proxy authentication (basic) |
+| `password` | `string?` | — | Password for proxy authentication. Requires `userName`. The password is masked (`****`) when the settings are logged or printed |
+
+When set, the proxy is used for every request of the clients this package builds, and the `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY` environment variables and the `http.proxyHost` family of JVM system properties are ignored for it (so `NO_PROXY` cannot silently bypass the configured proxy).
+
+#### `ClientSecureSocket`
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `enable` | `boolean` | `true` | Validate server certificates. When `false`, every certificate is trusted and the host name is not verified, for the service calls and for the STS, SSO and SSO-OIDC credential calls alike. **Never use it in production; for local development and testing only.** A warning is logged once per client (see [Warnings for disabled TLS checks](#warnings-for-disabled-tls-checks)) |
+| `cert` | `crypto:TrustStore\|string?` | — | Additional trusted certificates: the path of a PEM (or DER) certificate file with one or more certificates, or a PKCS12/JKS trust store (`{path, password}`). They are added to the JVM's default trust anchors, not substituted for them. A trust store must contain at least one certificate; a PKCS12 file created with `openssl pkcs12 -export -nokeys` is read as empty by Java and is rejected at initialization, so use a PEM file or `keytool -importcert` instead |
+| `key` | `crypto:KeyStore\|CertKey?` | — | Client private key and certificate for mutual TLS: a PKCS12/JKS key store (`{path, password}`) or a PEM certificate file with a PKCS#8 PEM private key (`{certFile, keyFile, keyPassword?}`; `keyPassword` is needed for an encrypted key, other key formats can be converted with `openssl pkcs8 -topk8`). It is presented when the server asks for a client certificate, applies even when `enable` is `false`, and is validated at initialization (missing file, wrong password, no private key). Passwords are masked in logs |
+| `verifyHostName` | `boolean` | `true` | Verify that the server certificate matches the host name of the request. `false` logs a milder warning (the certificate is still validated) once per client |
+
+#### `CertKey`
+
+| Field | Type | Description |
+|---|---|---|
+| `certFile` | `string` | Path of the PEM client certificate file (followed by its chain, if any) |
+| `keyFile` | `string` | Path of the PKCS#8 PEM private key file, encrypted or not |
+| `keyPassword` | `string?` | Password of an encrypted private key |
+
+#### `timeout`
+
+A `decimal` number of seconds, at least `0.001`, applied as the connection timeout and the socket (read) timeout. A smaller value is rejected because a zero timeout would mean no timeout at all. The AWS SDK defaults apply when it is not set.
+
+#### `RetryConfig`
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `count` | `int` | — | Maximum number of retries after the first attempt (maximum attempts = `count + 1`), from `0` to `100`; `0` disables retries. The AWS SDK's retry token bucket (500 tokens per client, 5 per retry, refilled by successful calls) can stop the retries earlier, so `100` is the most one call can make from a full bucket with no other traffic, not a guarantee |
+| `interval` | `decimal?` | 0.1 s (when `maxWaitInterval` is set) | Base back-off in seconds. The wait before retry n is random, between half and the full value of `interval` x 2^(n-1) (exponential back-off with half jitter), capped at `maxWaitInterval`. Throttling errors such as S3 `SlowDown` back off the same way but start from at least 1 s (like the AWS SDK default), still capped at `maxWaitInterval`. A value above 60 s without `maxWaitInterval` raises the cap to that value |
+| `maxWaitInterval` | `decimal?` | 60 s (when `interval` is set) | Upper limit of the back-off in seconds |
+| `statusCodes` | `int[]?` | — | HTTP status codes to retry in addition to the errors the SDK retries by default. They apply to HTTP error responses from the service; connection-level failures follow the SDK's default retry conditions |
+
+The back-off settings apply only when `interval` or `maxWaitInterval` is set; with only `count` the AWS SDK's default back-off is used.
+
+Retrying can duplicate the effect of operations that are not idempotent (for example sending a message to a standard queue).
+
+#### `PoolConfig`
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `maxActiveConnections` | `int?` | SDK default (50) | Maximum number of concurrent connections |
+| `waitTime` | `decimal?` | SDK default (10 s) | Seconds to wait for a free connection from the pool (at least `0.001`) |
+| `minEvictableIdleTime` | `decimal?` | SDK default (60 s) | Seconds after which an idle connection is closed (at least `0.001`) |
+
+#### Validation
+
+Invalid values (a proxy port outside 1-65535, an empty proxy host, a certificate file or trust store that does not exist or cannot be read, a wrong trust store password, a proxy `password` without `userName`, a `timeout`, `waitTime` or `minEvictableIdleTime` below 0.001 seconds, a retry `interval` or `maxWaitInterval` that is zero or negative, a trust store without any certificate, a client `key` that is missing, has a wrong password or has no private key, a `count` outside 0-100, `interval` greater than `maxWaitInterval`, a status code outside 100-599, a pool size below 1) are reported when the provider or connector client is initialized, never on the first request.
 
 ## 5. Errors
 

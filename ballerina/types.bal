@@ -13,6 +13,7 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 // under the License.
+import ballerina/crypto;
 
 # AWS regions.
 public enum Region {
@@ -80,4 +81,109 @@ public type EndpointConfig record {|
     # Full endpoint URL override (e.g. `http://localhost:4566`). When set,
     # all other options are ignored and the value is returned as given
     string customEndpoint?;
+|};
+
+# Forward (HTTP) proxy that the HTTP clients built by this package and its connectors (the service client and the
+# STS, SSO and SSO-OIDC clients of the credential provider) route their traffic through. When set, it takes
+# precedence over the `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY` environment variables and the
+# `http.proxyHost` family of JVM system properties, which are then ignored for those clients.
+# All their requests, including those to a custom endpoint, go through the proxy. It does not reach the STS and SSO
+# calls the AWS SDK makes on its own for credentials discovered from environment variables or profile files, and
+# it must allow the STS and SSO hosts of the credential source in use
+public type ProxyConfig record {|
+    # Host name or IP address of the proxy
+    string host;
+    # Port of the proxy
+    int port;
+    # User name for proxy authentication
+    string userName?;
+    # Password for proxy authentication. It requires `userName`
+    string password?;
+|};
+
+# A PEM client certificate and its PKCS#8 PEM private key, for mutual TLS. Same shape as `http:CertKey`.
+public type CertKey record {|
+    # Path of the PEM certificate file (the client certificate, followed by its chain if any)
+    string certFile;
+    # Path of the PKCS#8 PEM private key file (`-----BEGIN PRIVATE KEY-----` or `-----BEGIN ENCRYPTED PRIVATE KEY-----`)
+    string keyFile;
+    # Password of an encrypted private key
+    string keyPassword?;
+|};
+
+# TLS trust settings for the connection to the AWS service (or the proxy/gateway in front
+# of it). Certificates configured here are added to the JVM's default trust anchors; they
+# do not replace them.
+public type ClientSecureSocket record {|
+    # Enable certificate validation. When `false`, every server certificate is trusted and the
+    # host name is not verified, for the service calls and for the STS, SSO and SSO-OIDC credential calls alike. A
+    # warning is logged once per client (see `logInsecureClientConfig`). Never use this in production, only for local
+    # development and testing
+    boolean enable = true;
+    # Additional trusted certificates: either the path to a PEM (or DER) certificate file
+    # holding one or more CA or server certificates, or a trust store (PKCS12 or JKS) given as `{path, password}`.
+    # A trust store must contain at least one certificate; a PKCS12 file created with
+    # `openssl pkcs12 -export -nokeys` is read as empty by Java, so use a PEM file or `keytool -importcert` instead
+    crypto:TrustStore|string cert?;
+    # The client private key and certificate for mutual TLS, presented when the server asks for a client certificate:
+    # either a key store (PKCS12 or JKS) given as `{path, password}`, or a PEM certificate file and a PKCS#8 PEM private
+    # key file given as an `aws:CertKey` (`{certFile, keyFile, keyPassword?}`); use `openssl pkcs8 -topk8` to convert
+    # other key formats.
+    # It is validated at initialization (a missing file, a wrong password or a store without a private key are
+    # rejected) and applies even when `enable` is `false`
+    crypto:KeyStore|CertKey key?;
+    # Verify that the server certificate matches the host name of the request. Setting it to `false` logs a
+    # warning once per client (see `logInsecureClientConfig`), because a certificate issued for another host is then
+    # accepted
+    boolean verifyHostName = true;
+|};
+
+# Retry settings. The AWS SDK already retries transient failures by default; this tunes how many times and how
+# long to wait between the attempts.
+public type RetryConfig record {|
+    # Maximum number of retries after the first attempt, from `0` to `100`. `0` disables retries. The AWS SDK's retry
+    # token bucket (500 tokens per client, 5 per retry, refilled by successful calls) can stop the retries earlier,
+    # for example when many calls fail at the same time
+    int count;
+    # Base wait between attempts, in seconds. The wait before retry n is random, between half and the full value of
+    # `interval` x 2^(n-1) (exponential back-off with half jitter), capped at `maxWaitInterval`. Throttling errors
+    # (such as S3 `SlowDown`) back off the same way but start from at least 1 s, like the AWS SDK default, so a short
+    # `interval` does not hit a throttled service again after a few milliseconds. Defaults to 0.1 s when
+    # `maxWaitInterval` is set. If neither `interval` nor `maxWaitInterval`
+    # is set, the AWS SDK's default back-off applies. An `interval` above 60 s without `maxWaitInterval` raises the
+    # cap to that interval
+    decimal interval?;
+    # Upper limit of the wait between two attempts, in seconds. Defaults to 60 s when `interval` is set. If neither
+    # is set, the AWS SDK's default back-off applies
+    decimal maxWaitInterval?;
+    # HTTP status codes to retry in addition to the ones the SDK retries by default. They apply to HTTP error
+    # responses from the service; connection-level failures follow the SDK's default retry conditions
+    int[] statusCodes?;
+|};
+
+# Connection pool settings. Settings that are not set keep the AWS SDK defaults.
+public type PoolConfig record {|
+    # Maximum number of concurrent connections
+    int maxActiveConnections?;
+    # Maximum time to wait for a free connection from the pool, in seconds (at least 0.001)
+    decimal waitTime?;
+    # Time after which an idle connection is closed, in seconds (at least 0.001)
+    decimal minEvictableIdleTime?;
+|};
+
+# The HTTP client configuration shared by the AWS connectors and by the `auth:CredentialProvider`. Connectors include it
+# in their `ConnectionConfig` (`*aws:ClientConfig;`) and pass the same values to the credential provider. A field that
+# is not set keeps the AWS SDK default.
+public type ClientConfig record {|
+    # Forward proxy for the HTTP traffic
+    ProxyConfig proxy?;
+    # TLS settings of the connection
+    ClientSecureSocket secureSocket?;
+    # Connection and socket (read) timeout, in seconds, at least 0.001 (a zero timeout would mean no timeout). The AWS
+    # SDK defaults apply when it is not set
+    decimal timeout?;
+    # Retry settings
+    RetryConfig retryConfig?;
+    # Connection pool settings
+    PoolConfig poolConfig?;
 |};

@@ -2,7 +2,7 @@
 distribution = "2201.13.0"
 org = "ballerinax"
 name = "aws"
-version = "1.1.2"
+version = "1.2.0"
 license = ["Apache-2.0"]
 authors = ["Ballerina"]
 keywords = ["Security/Authentication", "Vendor/Amazon", "Type/Library", "AWS", "SigV4", "credentials"]
@@ -20,164 +20,164 @@ graalvmCompatible = true
 [[platform.java21.dependency]]
 groupId = "io.ballerina.lib"
 artifactId = "aws-native"
-version = "1.1.2"
-path = "../native/build/libs/aws-native-1.1.2-SNAPSHOT.jar"
+version = "1.2.0"
+path = "../native/build/libs/aws-native-1.2.0-SNAPSHOT.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "auth"
-version = "2.41.30"
-path = "./lib/auth-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/auth-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "sts"
-version = "2.41.30"
-path = "./lib/sts-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/sts-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "sso"
-version = "2.41.30"
-path = "./lib/sso-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/sso-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "ssooidc"
-version = "2.41.30"
-path = "./lib/ssooidc-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/ssooidc-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "apache-client"
-version = "2.41.30"
-path = "./lib/apache-client-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/apache-client-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "aws-core"
-version = "2.41.30"
-path = "./lib/aws-core-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/aws-core-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "aws-query-protocol"
-version = "2.41.30"
-path = "./lib/aws-query-protocol-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/aws-query-protocol-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "aws-json-protocol"
-version = "2.41.30"
-path = "./lib/aws-json-protocol-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/aws-json-protocol-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "checksums"
-version = "2.41.30"
-path = "./lib/checksums-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/checksums-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "checksums-spi"
-version = "2.41.30"
-path = "./lib/checksums-spi-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/checksums-spi-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "endpoints-spi"
-version = "2.41.30"
-path = "./lib/endpoints-spi-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/endpoints-spi-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "http-auth"
-version = "2.41.30"
-path = "./lib/http-auth-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/http-auth-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "http-auth-aws"
-version = "2.41.30"
-path = "./lib/http-auth-aws-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/http-auth-aws-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "http-auth-spi"
-version = "2.41.30"
-path = "./lib/http-auth-spi-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/http-auth-spi-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "http-client-spi"
-version = "2.41.30"
-path = "./lib/http-client-spi-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/http-client-spi-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "identity-spi"
-version = "2.41.30"
-path = "./lib/identity-spi-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/identity-spi-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "json-utils"
-version = "2.41.30"
-path = "./lib/json-utils-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/json-utils-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "metrics-spi"
-version = "2.41.30"
-path = "./lib/metrics-spi-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/metrics-spi-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "profiles"
-version = "2.41.30"
-path = "./lib/profiles-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/profiles-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "protocol-core"
-version = "2.41.30"
-path = "./lib/protocol-core-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/protocol-core-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "regions"
-version = "2.41.30"
-path = "./lib/regions-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/regions-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "retries"
-version = "2.41.30"
-path = "./lib/retries-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/retries-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "retries-spi"
-version = "2.41.30"
-path = "./lib/retries-spi-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/retries-spi-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "sdk-core"
-version = "2.41.30"
-path = "./lib/sdk-core-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/sdk-core-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "third-party-jackson-core"
-version = "2.41.30"
-path = "./lib/third-party-jackson-core-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/third-party-jackson-core-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
 artifactId = "utils"
-version = "2.41.30"
-path = "./lib/utils-2.41.30.jar"
+version = "2.42.0"
+path = "./lib/utils-2.42.0.jar"
 
 [[platform.java21.dependency]]
 groupId = "org.apache.httpcomponents"
