@@ -43,6 +43,18 @@ isolated function testAssumeRoleThroughProxy() returns error? {
 @test:Config {
     groups: ["credentialProvider", "clientConfig"]
 }
+isolated function testAssumeRoleThroughProxyWithBasicAuth() returns error? {
+    // A proxy user name turns on preemptive basic auth, whose header is encoded with commons-codec
+    CredentialProvider provider = check new (assumeRoleConfig(UNRESOLVABLE_STS_ENDPOINT),
+        proxy = {host: "localhost", port: MOCK_STS_PORT, userName: "proxyuser", password: "changeme"});
+    Credentials credentials = check provider.getCredentials();
+    test:assertEquals(credentials.accessKeyId, PROXIED_KEY_PREFIX + "AssumeRole");
+    check provider.close();
+}
+
+@test:Config {
+    groups: ["credentialProvider", "clientConfig"]
+}
 isolated function testAssumeRoleWithoutProxyCannotReachUnresolvableEndpoint() returns error? {
     CredentialProvider provider = check new (assumeRoleConfig(UNRESOLVABLE_STS_ENDPOINT),
         retryConfig = {count: 0});

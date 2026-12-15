@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+### Fixed
+- Bundle commons-codec, which the AWS SDK's Apache HTTP client needs to send proxy credentials. Without it, a call through a proxy with `userName` failed with `NoClassDefFoundError`
+
+## [1.2.1] - 2026-12-15
+
 ### Changed
 - `auth:CredentialProvider` no longer logs the warning for a disabled TLS check (`secureSocket.enable` or `secureSocket.verifyHostName` set to `false`). The connector that creates the provider calls `aws:logInsecureClientConfig` with its own name, so the warning is logged under the connector's module, for every credential source. Code that creates an `auth:CredentialProvider` directly calls `aws:logInsecureClientConfig` itself to keep the warning
 

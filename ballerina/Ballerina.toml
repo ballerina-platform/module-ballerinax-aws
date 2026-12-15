@@ -2,7 +2,7 @@
 distribution = "2201.13.0"
 org = "ballerinax"
 name = "aws"
-version = "1.2.1"
+version = "1.2.2"
 license = ["Apache-2.0"]
 authors = ["Ballerina"]
 keywords = ["Security/Authentication", "Vendor/Amazon", "Type/Library", "AWS", "SigV4", "credentials"]
@@ -20,8 +20,8 @@ graalvmCompatible = true
 [[platform.java21.dependency]]
 groupId = "io.ballerina.lib"
 artifactId = "aws-native"
-version = "1.2.1"
-path = "../native/build/libs/aws-native-1.2.1.jar"
+version = "1.2.2"
+path = "../native/build/libs/aws-native-1.2.2-SNAPSHOT.jar"
 
 [[platform.java21.dependency]]
 groupId = "software.amazon.awssdk"
@@ -190,6 +190,12 @@ groupId = "org.apache.httpcomponents"
 artifactId = "httpclient"
 version = "4.5.14"
 path = "./lib/httpclient-4.5.14.jar"
+
+[[platform.java21.dependency]]
+groupId = "commons-codec"
+artifactId = "commons-codec"
+version = "1.17.1"
+path = "./lib/commons-codec-1.17.1.jar"
 
 [[platform.java21.dependency]]
 groupId = "org.reactivestreams"
